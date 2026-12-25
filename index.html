@@ -54,6 +54,17 @@
 .compare-table small{display:block;font-size:9px;font-weight:400;color:#8b99a4;margin-top:3px}
 .compare-empty{padding:18px;color:#8da0ac;font-size:11px}
 @media(max-width:700px){.compare-head{align-items:stretch;flex-direction:column}.compare-select-label,.compare-select-label select{width:100%;min-width:0}}
+.compare-manager{padding:12px 16px 14px;border-bottom:1px solid #26323b;background:#0f171e}
+.compare-manager-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:9px;color:#8b9aa5;font-size:10px}
+.compare-slots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.compare-slot{display:flex;align-items:end;gap:7px;min-width:0;padding:8px;background:#141e26;border:1px solid #293844;border-radius:8px}
+.compare-slot label{display:flex;flex-direction:column;gap:5px;flex:1;min-width:0;color:#aab6c0;font-size:9px;font-weight:750;text-transform:uppercase;letter-spacing:.07em}
+.compare-slot select{width:100%;min-width:0;background:#18232c;border:1px solid #34424d;color:#e2e8ec;border-radius:7px;padding:8px;font-size:10px;text-transform:none;letter-spacing:normal}
+.compare-slot .btn{flex:none;padding:7px 8px;font-size:9px}
+.compare-slot .btn:disabled{opacity:.35;cursor:default}
+.compare-result-head{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid #26323b}
+@media(max-width:700px){.compare-slots{grid-template-columns:1fr}.compare-manager-head{align-items:flex-start;flex-direction:column}}
+
 
 
 .build-presets{margin-top:14px;padding-top:13px;border-top:1px solid #293640;grid-column:1/-1}
@@ -63,13 +74,13 @@
 .build-save-row input:focus{border-color:#9c793a}
 .build-save-row .btn{white-space:nowrap}
 .saved-build-list{display:flex;flex-direction:column;gap:6px}
-.saved-build{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:7px;align-items:center;padding:8px 9px;background:#141e26;border:1px solid #293844;border-radius:7px}
+.saved-build{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:7px;align-items:center;padding:8px 9px;background:#141e26;border:1px solid #293844;border-radius:7px}
 .saved-build-main{min-width:0}.saved-build-name{font-size:10px;color:#dce4e9;font-weight:700;overflow-wrap:anywhere}.saved-build-gear{font-size:9px;color:#82919c;margin-top:3px;overflow-wrap:anywhere}
-.saved-build .btn{padding:5px 8px;font-size:9px}.saved-build-compare{display:flex;align-items:center;gap:4px;color:#aab6c0;font-size:9px;white-space:nowrap}.saved-build-compare input{accent-color:#c49a4d}
+.saved-build .btn{padding:5px 8px;font-size:9px}
 .build-empty{padding:9px;border:1px dashed #34424d;border-radius:7px;color:#81909b;font-size:10px}
 .compare-table.multi th:first-child{min-width:140px}
 .compare-table.multi td,.compare-table.multi th{white-space:nowrap}
-@media(max-width:700px){.saved-build{grid-template-columns:minmax(0,1fr) auto auto;}.saved-build-compare{grid-column:1/-1;grid-row:2}.build-save-row{flex-wrap:wrap}.build-save-row input{flex-basis:100%}}
+@media(max-width:700px){.saved-build{grid-template-columns:minmax(0,1fr) auto auto;}.build-save-row{flex-wrap:wrap}.build-save-row input{flex-basis:100%}}
 
 </style>
 </head>
@@ -82,7 +93,7 @@
   <div class="sidebar-foot"><div class="side-stamp">OFFLINE DATABASE</div><div>Weapon categories, configuration stats and attachment modifiers from the supplied game files.</div><div style="margin-top:6px">No network requests. Named weapon builds are saved locally in this browser.</div></div>
 </aside>
 <main class="main">
-  <header class="topbar"><div class="crumb">DATABASE <span style="color:#53616c">/</span> <strong id="crumbRole">ASSAULT RIFLES</strong></div><div class="top-actions"><div class="search-wrap"><span class="search-icon">⌕</span><input id="searchInput" type="search" placeholder="Search weapons… (name or ID)" autocomplete="off"></div><span class="local-tag">● LOCAL / OFFLINE</span><span class="version-tag" title="Weapon Lab version">v0.4</span></div></header>
+  <header class="topbar"><div class="crumb">DATABASE <span style="color:#53616c">/</span> <strong id="crumbRole">ASSAULT RIFLES</strong></div><div class="top-actions"><div class="search-wrap"><span class="search-icon">⌕</span><input id="searchInput" type="search" placeholder="Search weapons… (name or ID)" autocomplete="off"></div><span class="local-tag">● LOCAL / OFFLINE</span><span class="version-tag" title="Weapon Lab version">v0.5</span></div></header>
   <section class="workspace">
     <aside class="weapon-list-pane"><div class="list-head"><h2 id="listTitle">Assault Rifles</h2><span class="weapon-count" id="listCount">0</span></div><div class="weapon-cards" id="weaponCards"></div></aside>
     <section class="detail-pane" id="detailPane"><div class="empty-state"><div><div class="empty-symbol">⌖</div><div style="font-weight:700;color:#c5cfd6;font-size:16px">Select a weapon</div><p class="tiny">Choose a class on the left, then select a weapon to inspect its stats and configure gear.</p></div></div></section>
@@ -114,19 +125,47 @@ const ROLE_INFO = {
 };
 let activeRole='Assault Rifles', selectedId=null, query='', currentBuild={ammo:'',barrel:'',stock:'',optic:''};
 let stance='Standing', aiming=false, shotCount=30;
-const SELF_COMPARE='__self_default__';
-let compareMode=false, compareId=SELF_COMPARE;
+let compareMode=false;
+// Four comparison slots are managed directly inside the comparison panel.
+// Tokens: "current" = live setup, "weapon::<id>" = stock weapon,
+// "build::<id>" = a named saved build.
+let compareSlots=[];
 const BUILD_STORAGE_KEY='bfplay4free.weaponBuilds.v1';
 function readSavedBuilds(){try{const data=JSON.parse(localStorage.getItem(BUILD_STORAGE_KEY)||'[]');return Array.isArray(data)?data.filter(x=>x&&x.id&&x.weaponId&&x.slots):[];}catch{return [];}}
 let savedBuilds=readSavedBuilds();
-let compareBuildIds=[];
 function persistSavedBuilds(){try{localStorage.setItem(BUILD_STORAGE_KEY,JSON.stringify(savedBuilds));return true;}catch{return false;}}
-function comparisonPresets(){return compareBuildIds.map(id=>savedBuilds.find(x=>x.id===id)).filter(Boolean);}
 function presetWeapon(p){return DB.weapons.find(x=>x.id===p.weaponId)||null;}
 function presetStats(p){const w=presetWeapon(p);return w?{weapon:w,stats:applyBuild(w,p.slots)}:null;}
-function presetGearSummary(p){const w=presetWeapon(p);if(!w||!w.family)return 'No attachments';const fam=DB.gear[w.family]||{};return ['ammo','barrel','stock','optic'].map(slot=>{const item=(fam[slot]||[]).find(x=>x.id===p.slots[slot]);return item?item.name:null;}).filter(Boolean).join(' · ')||'No attachments';}
-function presetTitle(p){const w=presetWeapon(p);return `${w?displayWeaponName(w):'Unknown weapon'} · ${p.name}`;}
-function comparisonPresetEntries(){return comparisonPresets().map(p=>{const resolved=presetStats(p);return resolved?{preset:p,weapon:resolved.weapon,stats:resolved.stats}:null;}).filter(Boolean);}
+function gearSummaryFor(w,slots){if(!w||!w.family)return 'No attachments';const fam=DB.gear[w.family]||{};return ['ammo','barrel','stock','optic'].map(slot=>{const item=(fam[slot]||[]).find(x=>x.id===slots?.[slot]);return item?item.name:null;}).filter(Boolean).join(' · ')||'No attachments';}
+function presetGearSummary(p){return gearSummaryFor(presetWeapon(p),p?.slots);}
+function presetTitle(p){const w=presetWeapon(p);return `${w?displayWeaponName(w):'Unknown weapon'} — ${p.name}`;}
+function compareTokenForWeapon(id){return `weapon::${id}`;}
+function compareTokenForBuild(id){return `build::${id}`;}
+function ensureCompareSlots(w){if(compareSlots.length!==4)compareSlots=['current',compareTokenForWeapon(w.id),'',''];}
+function comparisonEntries(w=weapon()){
+  if(!w)return [];
+  return compareSlots.map(token=>{
+    if(token==='current')return {token,title:`Current setup — ${displayWeaponName(w)}`,subtitle:gearSummaryFor(w,currentBuild),weapon:w,stats:applyBuild(w),kind:'current'};
+    if(typeof token==='string'&&token.startsWith('weapon::')){
+      const id=token.slice(8),other=DB.weapons.find(x=>x.id===id);if(!other)return null;
+      return {token,title:`${displayWeaponName(other)} — Default`,subtitle:'Stock / no attachments',weapon:other,stats:{...other},kind:'default'};
+    }
+    if(typeof token==='string'&&token.startsWith('build::')){
+      const p=savedBuilds.find(x=>x.id===token.slice(7));if(!p)return null;
+      const resolved=presetStats(p);return resolved?{token,title:presetTitle(p),subtitle:presetGearSummary(p),weapon:resolved.weapon,stats:resolved.stats,preset:p,kind:'build'}:null;
+    }
+    return null;
+  }).filter(Boolean);
+}
+const COMPARE_PALETTE=['#e2b45c','#8eb9d8','#a6c58e','#c29bc5'];
+function comparisonLegendHtml(w){
+  if(!compareMode)return '<span><i class="legend-dot" style="background:#e2b45c"></i>Simulated recoil path</span><span><i class="legend-dot" style="background:#91bdd8"></i>Shot impact proxy</span><span><i class="legend-dot" style="background:#e6e9e9"></i>Aim point</span>';
+  return comparisonEntries(w).map((x,i)=>`<span title="${esc(x.subtitle)}"><i class="legend-dot" style="background:${COMPARE_PALETTE[i%COMPARE_PALETTE.length]}"></i>${esc(x.title)}</span>`).join('')+'<span><i class="legend-dot" style="background:#e6e9e9"></i>Aim point</span>';
+}
+function dropComparisonLegendHtml(w){
+  if(!compareMode)return '<span><i class="drop-line selected"></i>Selected weapon / setup</span>';
+  return comparisonEntries(w).map((x,i)=>`<span><i class="drop-line" style="background:${COMPARE_PALETTE[i%COMPARE_PALETTE.length]}"></i>${esc(x.title)}</span>`).join('');
+}
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -165,7 +204,7 @@ function renderWeaponList(){
   $('weaponCards').innerHTML=ws.length?ws.map(w=>`<button class="weapon-card ${selectedId===w.id?'active':''}" data-id="${esc(w.id)}"><div class="weapon-art">${renderWeaponIcon(w,'list')}</div><div class="weapon-card-body"><div class="weapon-card-title">${esc(displayWeaponName(w))}</div><div class="weapon-card-sub">${esc(w.type)}${listVariant(w)?` · ${esc(listVariant(w))}`:''}</div></div><div class="weapon-card-rpm">${w.rpm?Math.round(w.rpm)+' rpm':''}</div></button>`).join(''):'<div class="no-results">No weapons match this filter.</div>';
   $('weaponCards').querySelectorAll('[data-id]').forEach(b=>b.addEventListener('click',()=>selectWeapon(b.dataset.id)));
 }
-function selectWeapon(id){selectedId=id;currentBuild={ammo:'',barrel:'',stock:'',optic:''};if(compareMode && compareId===id) compareId=SELF_COMPARE;renderWeaponList();renderDetail();}
+function selectWeapon(id){selectedId=id;currentBuild={ammo:'',barrel:'',stock:'',optic:''};renderWeaponList();renderDetail();}
 function mapUpgradeKey(k){
   const map={
     'ammoCompMagSize':'magSize','ammoCompNrOfMags':'mags','projectileVelocity':'velocity',
@@ -240,8 +279,8 @@ function renderGearPanel(w){
   const summary=selectedGear();
   const applied=summary.length?`<div class="gear-summary"><h3>Equipped in preview</h3><ul>${summary.map(x=>`<li><span>${esc(labels[x.slot])}</span><span>${esc(x.item.name)}</span></li>`).join('')}</ul></div>`:`<div class="gear-summary"><h3>Equipped in preview</h3><div class="tiny muted">No gear selected.</div></div>`;
   const presets=savedBuilds.filter(x=>x.weaponId===w.id).slice().sort((a,b)=>(b.createdAt||'').localeCompare(a.createdAt||''));
-  const presetList=presets.length?`<div class="saved-build-list">${presets.map(p=>`<div class="saved-build"><div class="saved-build-main"><div class="saved-build-name">${esc(p.name)}</div><div class="saved-build-gear">${esc(presetGearSummary(p))}</div></div><button class="btn" data-load-preset="${esc(p.id)}" type="button">Load</button><label class="saved-build-compare"><input type="checkbox" data-compare-preset="${esc(p.id)}" ${compareBuildIds.includes(p.id)?'checked':''}> Compare</label><button class="btn" data-delete-preset="${esc(p.id)}" type="button" title="Delete saved build">Delete</button></div>`).join('')}</div>`:`<div class="build-empty">No saved builds for this weapon yet. Save a setup to keep it for later comparisons.</div>`;
-  return `<p class="attachment-intro">${intro}</p>${content}${applied}<button class="btn" id="resetGear" style="width:100%;margin-top:10px">Reset attachments</button><div class="build-presets"><h3>Saved builds · ${esc(displayWeaponName(w))}</h3><div class="build-save-row"><input id="buildName" type="text" maxlength="60" placeholder="Name this setup (e.g. Close-in + Viper + Tactical)" aria-label="Saved build name"><button class="btn primary" id="saveBuild" type="button">Save build</button></div>${presetList}<p class="tiny muted" style="margin:8px 0 0">Tick up to four saved builds, then use Compare at the top to view them alongside the current setup. Saved builds stay in this browser.</p></div>`;
+  const presetList=presets.length?`<div class="saved-build-list">${presets.map(p=>`<div class="saved-build"><div class="saved-build-main"><div class="saved-build-name">${esc(p.name)}</div><div class="saved-build-gear">${esc(presetGearSummary(p))}</div></div><button class="btn" data-load-preset="${esc(p.id)}" type="button">Load</button><button class="btn" data-delete-preset="${esc(p.id)}" type="button" title="Delete saved build">Delete</button></div>`).join('')}</div>`:`<div class="build-empty">No saved builds for this weapon yet. Save a setup to keep it for later comparisons.</div>`;
+  return `<p class="attachment-intro">${intro}</p>${content}${applied}<button class="btn" id="resetGear" style="width:100%;margin-top:10px">Reset attachments</button><div class="build-presets"><h3>Saved builds · ${esc(displayWeaponName(w))}</h3><div class="build-save-row"><input id="buildName" type="text" maxlength="60" placeholder="Name this setup (e.g. Close-in + Viper + Tactical)" aria-label="Saved build name"><button class="btn primary" id="saveBuild" type="button">Save build</button></div>${presetList}<p class="tiny muted" style="margin:8px 0 0">Saved builds appear in the Compare panel dropdowns. You can compare up to four weapons or named builds at once.</p></div>`;
 }
 function rawAdvanced(s){
   const rows=[
@@ -388,26 +427,14 @@ function compareMetricRows(a,b){
   scalar('Burst size','burstSize',0);
   return rows;
 }
-function compareTargetFor(w){
-  if(compareId===w.id) compareId=SELF_COMPARE;
-  if(compareId===SELF_COMPARE || !compareId) return {weapon:w,stats:{...w},self:true};
-  const other=DB.weapons.find(x=>x.id===compareId);
-  return other?{weapon:other,stats:{...other},self:false}:{weapon:w,stats:{...w},self:true};
-}
 // The spray slider must never model more shots than any build currently shown.
-// This also handles magazines changed by ammo attachments and multi-build comparisons.
+// Comparison candidates are now managed by the four selectors in the compare panel.
 function sprayShotLimit(w=weapon()){
   if(!w)return 1;
-  const candidates=[applyBuild(w)];
-  if(compareMode){
-    const presets=comparisonPresetEntries();
-    if(presets.length)candidates.push(...presets.map(x=>x.stats));
-    else candidates.push(compareTargetFor(w).stats);
-  }
+  const entries=compareMode?comparisonEntries(w):[];
+  const candidates=entries.length?entries.map(x=>x.stats):[applyBuild(w)];
   const capacities=candidates.map(x=>Number(x.magSize)).filter(x=>Number.isFinite(x)&&x>0);
   const smallestMagazine=capacities.length?Math.min(...capacities):CATALOG_SPRAY_RANGE.shots;
-  // The graph envelope is deliberately modeled to 100 shots; no slider value
-  // may exceed either that envelope or the smallest plotted magazine.
   return Math.max(1,Math.min(CATALOG_SPRAY_RANGE.shots,Math.floor(smallestMagazine)));
 }
 function clampSprayShotCount(w=weapon()){
@@ -415,63 +442,60 @@ function clampSprayShotCount(w=weapon()){
   shotCount=Math.min(max,Math.max(1,Math.floor(Number(shotCount)||1)));
   return max;
 }
-function renderComparePanel(w){
-  const chosen=comparisonPresets().map(p=>({preset:p,...presetStats(p)})).filter(x=>x.weapon&&x.stats);
-  if(chosen.length){
-    const current=applyBuild(w);
-    const builds=[{title:displayWeaponName(w),subtitle:'Current setup · live attachments',stats:current},...chosen.map(x=>({title:presetTitle(x.preset),subtitle:presetGearSummary(x.preset),stats:x.stats}))];
-    const comparisons=builds.map(x=>compareMetricRows(current,x.stats));
-    const firstRows=comparisons[0];
-    const headers=builds.map(x=>`<th>${esc(x.title)}<small>${esc(x.subtitle)}</small></th>`).join('');
-    const body=firstRows.map((row,i)=>{
-      const entries=comparisons.map(rows=>rows[i]);
-      // Rank the values as displayed, not on hidden precision. If two builds
-      // render the same value (for example 0.000 to 1.000), they must look tied.
-      const displayGroups=new Map();
-      entries.forEach(r=>{
-        const key=String(r.right);
-        if(!displayGroups.has(key))displayGroups.set(key,{scores:[],score:null});
-        const g=displayGroups.get(key);
-        if(r.rightRank!=null&&Number.isFinite(Number(r.rightRank)))g.scores.push(Number(r.rightRank));
-      });
-      displayGroups.forEach(g=>{g.score=g.scores.length?g.scores.reduce((a,b)=>a+b,0)/g.scores.length:null;});
-      const scores=[...displayGroups.values()].map(g=>g.score).filter(v=>v!=null);
-      const min=scores.length?Math.min(...scores):null,max=scores.length?Math.max(...scores):null;
-      const lowerIsBetter=entries.find(r=>r.rightRank!=null)?.lowerIsBetter??false;
-      const hasSpread=scores.length>1&&Math.abs(max-min)>1e-9;
-      const cells=entries.map(r=>{
-        const v=displayGroups.get(String(r.right)).score;
-        let cls='';
-        if(hasSpread&&v!=null){
-          const isBest=lowerIsBetter?Math.abs(v-min)<1e-9:Math.abs(v-max)<1e-9;
-          const isWorst=lowerIsBetter?Math.abs(v-max)<1e-9:Math.abs(v-min)<1e-9;
-          cls=isBest?'rank-best':isWorst?'rank-worst':'';
-        }
-        return `<td class="${cls}">${esc(r.right)}</td>`;
-      }).join('');
-      return `<tr><th>${esc(row.label)}</th>${cells}</tr>`;
-    }).join('');
-    return `<section class="compare-panel"><div class="compare-head"><div><div class="eyebrow">MULTI-BUILD COMPARISON</div><h2>Saved weapon builds</h2><p>Best value in each row is green, worst is red, and intermediate values stay white. Ranking is metric-aware: higher is better for RPM, damage and capacity; lower is better for ADS, reload, deviation, recoil and bullet drop. Ties remain neutral.</p></div><span class="pill">${chosen.length} saved build${chosen.length===1?'':'s'} selected + current</span></div><div class="compare-table-wrap"><table class="compare-table multi"><thead><tr><th>Statistic</th>${headers}</tr></thead><tbody>${body}</tbody></table></div></section>`;
-  }
-  if(!compareId) compareId=SELF_COMPARE;
-  const target=compareTargetFor(w),other=target.weapon;
-  const roleOptions=ROLE_ORDER.map(role=>{
-    const group=DB.weapons.filter(x=>x.role===role && x.id!==w.id);
-    return group.length?`<optgroup label="${esc(role)}">${group.map(x=>`<option value="${esc(x.id)}" ${!target.self&&other.id===x.id?'selected':''}>${esc(compareWeaponOptionLabel(x))}</option>`).join('')}</optgroup>`:'';
+function compareOptionsForSlot(w,slotIndex){
+  const selected=compareSlots[slotIndex]||'';
+  const used=new Set(compareSlots.filter((v,i)=>i!==slotIndex&&v));
+  const option=(value,label)=>`<option value="${esc(value)}" ${selected===value?'selected':''} ${used.has(value)?'disabled':''}>${esc(label)}${used.has(value)?' · already added':''}</option>`;
+  const sameWeapon=compareTokenForWeapon(w.id);
+  const saved=savedBuilds.map(p=>({p,weapon:presetWeapon(p)})).filter(x=>x.weapon).sort((a,b)=>{
+    const ac=a.weapon.id===w.id?0:1,bc=b.weapon.id===w.id?0:1;if(ac!==bc)return ac-bc;
+    const ar=ROLE_ORDER.indexOf(a.weapon.role),br=ROLE_ORDER.indexOf(b.weapon.role);if(ar!==br)return ar-br;
+    const an=displayWeaponName(a.weapon).localeCompare(displayWeaponName(b.weapon));return an||a.p.name.localeCompare(b.p.name);
+  });
+  const savedOptions=saved.length?`<optgroup label="Saved named builds">${saved.map(({p,weapon})=>option(compareTokenForBuild(p.id),`${displayWeaponName(weapon)} — ${p.name}`)).join('')}</optgroup>`:'';
+  const weaponOptions=ROLE_ORDER.map(role=>{
+    const group=DB.weapons.filter(x=>x.role===role&&x.id!==w.id);
+    return group.length?`<optgroup label="${esc(role)} defaults">${group.map(x=>option(compareTokenForWeapon(x.id),`${displayWeaponName(x)} — Default`)).join('')}</optgroup>`:'';
   }).join('');
-  const options=`<option value="${SELF_COMPARE}" ${target.self?'selected':''}>Same weapon — default / no attachments</option>${roleOptions}`;
-  const mainStats=applyBuild(w),baseStats=target.stats;
-  const rows=compareMetricRows(mainStats,baseStats);
-  const rankClass=(row,side)=>{
-    const left=Number(row.leftRank),right=Number(row.rightRank);
-    if(row.leftRank==null||row.rightRank==null||!Number.isFinite(left)||!Number.isFinite(right)||Math.abs(left-right)<=1e-9||String(row.left)===String(row.right))return '';
-    const value=side==='left'?left:right;
-    const best=row.lowerIsBetter?Math.min(left,right):Math.max(left,right);
-    const worst=row.lowerIsBetter?Math.max(left,right):Math.min(left,right);
-    return Math.abs(value-best)<=1e-9?'rank-best':Math.abs(value-worst)<=1e-9?'rank-worst':'';
-  };
-  const table=`<div class="compare-table-wrap"><table class="compare-table"><thead><tr><th>Statistic</th><th>${esc(displayWeaponName(w))}<small>Selected setup · attachments applied</small></th><th>${esc(target.self?`${displayWeaponName(w)} — default`:displayWeaponName(other))}<small>${target.self?'Stock / no attachments':'Other weapon · stock configuration'}</small></th><th>Difference <small>Body (head) · %</small></th></tr></thead><tbody>${rows.map(r=>`<tr><th>${esc(r.label)}</th><td class="${rankClass(r,'left')}">${esc(r.left)}</td><td class="${rankClass(r,'right')}">${esc(r.right)}</td><td class="compare-delta ${r.delta.sign<0?'negative':r.delta.sign>0?'positive':'neutral'}">${esc(r.delta.text)}</td></tr>`).join('')}</tbody></table></div>`;
-  return `<section class="compare-panel"><div class="compare-head"><div><div class="eyebrow">SIDE-BY-SIDE</div><h2>Weapon comparison</h2><p>Green marks the better value and red the worse value in each row; direction is metric-aware (higher damage/RPM is better, lower ADS/deviation/reload/drop is better). Equal values stay white.</p></div><label class="compare-select-label">Compare against<select id="compareWeaponSelect">${options}</select></label></div>${table}</section>`;
+  return `${option('','— Empty slot —')}${option(sameWeapon,'Same weapon — default / no attachments')}${savedOptions}${option('current',`Current setup — ${displayWeaponName(w)}`)}${weaponOptions}`;
+}
+function renderComparePanel(w){
+  ensureCompareSlots(w);
+  const entries=comparisonEntries(w);
+  const selectors=compareSlots.map((token,i)=>`<div class="compare-slot"><label>Build ${i+1}<select data-compare-slot="${i}" aria-label="Comparison slot ${i+1}">${compareOptionsForSlot(w,i)}</select></label><button class="btn" type="button" data-remove-compare-slot="${i}" ${token?'':'disabled'}>Remove</button></div>`).join('');
+  const manager=`<div class="compare-manager"><div class="compare-manager-head"><span>Choose up to four weapons or named builds. Empty slots are available for more selections.</span><span>${entries.length}/4 selected</span></div><div class="compare-slots">${selectors}</div></div>`;
+  if(entries.length<2){
+    return `<section class="compare-panel"><div class="compare-head"><div><div class="eyebrow">SIDE-BY-SIDE</div><h2>Weapon comparison</h2><p>Select at least two entries below. Named builds from every weapon are available in the dropdowns.</p></div><span class="pill">${entries.length} selected</span></div>${manager}<div class="compare-empty">Add one more weapon or saved build to display the comparison.</div></section>`;
+  }
+  const comparisons=entries.map(x=>compareMetricRows(entries[0].stats,x.stats));
+  const firstRows=comparisons[0];
+  const headers=entries.map(x=>`<th>${esc(x.title)}<small>${esc(x.subtitle)}</small></th>`).join('');
+  const body=firstRows.map((row,rowIndex)=>{
+    const columnRows=comparisons.map(rows=>rows[rowIndex]);
+    const groups=new Map();
+    columnRows.forEach(r=>{
+      const key=String(r.right);
+      if(!groups.has(key))groups.set(key,{scores:[],score:null});
+      const g=groups.get(key);if(r.rightRank!=null&&Number.isFinite(Number(r.rightRank)))g.scores.push(Number(r.rightRank));
+    });
+    groups.forEach(g=>{g.score=g.scores.length?g.scores.reduce((a,b)=>a+b,0)/g.scores.length:null;});
+    const scores=[...groups.values()].map(g=>g.score).filter(v=>v!=null);
+    const min=scores.length?Math.min(...scores):null,max=scores.length?Math.max(...scores):null;
+    const lowerIsBetter=row.lowerIsBetter??false,hasSpread=scores.length>1&&Math.abs(max-min)>1e-9;
+    const cells=columnRows.map(r=>{
+      const v=groups.get(String(r.right)).score;let cls='';
+      if(hasSpread&&v!=null){
+        const best=lowerIsBetter?Math.abs(v-min)<1e-9:Math.abs(v-max)<1e-9;
+        const worst=lowerIsBetter?Math.abs(v-max)<1e-9:Math.abs(v-min)<1e-9;
+        cls=best?'rank-best':worst?'rank-worst':'';
+      }
+      return `<td class="${cls}">${esc(r.right)}</td>`;
+    }).join('');
+    const deltaCell=entries.length===2?`<td class="compare-delta ${columnRows[1].delta.sign<0?'negative':columnRows[1].delta.sign>0?'positive':'neutral'}">${esc(columnRows[1].delta.text)}</td>`:'';
+    return `<tr><th>${esc(row.label)}</th>${cells}${deltaCell}</tr>`;
+  }).join('');
+  const diffHeader=entries.length===2?'<th>Difference <small>Body (head) · %</small></th>':'';
+  return `<section class="compare-panel"><div class="compare-head"><div><div class="eyebrow">SIDE-BY-SIDE</div><h2>Weapon & build comparison</h2><p>Green is best, red is worst and white is intermediate. Ranking respects the metric: higher damage/RPM/capacity is better; lower ADS/deviation/reload/drop is better. Equal displayed values stay neutral.</p></div><span class="pill">${entries.length} of 4 selected</span></div>${manager}<div class="compare-result-head"><strong>${entries.length} selected entries</strong><span class="tiny muted">Change or remove any entry above — no need to visit its weapon page.</span></div><div class="compare-table-wrap"><table class="compare-table multi"><thead><tr><th>Statistic</th>${headers}${diffHeader}</tr></thead><tbody>${body}</tbody></table></div></section>`;
 }
 function renderDetail(){
   const w=weapon(); if(!w){$('detailPane').innerHTML='<div class="empty-state"><div><div class="empty-symbol">⌖</div><div style="font-weight:700;color:#c5cfd6;font-size:16px">Select a weapon</div><p class="tiny">Choose a class on the left, then select a weapon to inspect its stats and configure gear.</p></div></div>';return;}
@@ -513,7 +537,7 @@ function renderDetail(){
       </div></section>
       <section class="panel"><div class="panel-head"><h2>Spray & deviation preview</h2><span class="tiny muted" id="sprayShotCount">${shotCount} shots</span></div><div class="spray-body">
         <div class="chart-wrap"><canvas id="sprayCanvas" width="720" height="465" aria-label="Simulated recoil and shot spread pattern"></canvas></div>
-        <div class="chart-legend">${compareMode?'<span><i class="legend-dot" style="background:#e2b45c"></i>Current setup</span><span><i class="legend-dot" style="background:#8c9aa4"></i>Saved / reference builds</span>':'<span><i class="legend-dot" style="background:#e2b45c"></i>Simulated recoil path</span><span><i class="legend-dot" style="background:#91bdd8"></i>Shot impact proxy</span>'}<span><i class="legend-dot" style="background:#e6e9e9"></i>Aim point</span></div>
+        <div class="chart-legend">${comparisonLegendHtml(w)}</div>
         <div class="spray-controls"><label class="control">Stance <select id="stanceSelect"><option ${stance==='Standing'?'selected':''}>Standing</option><option ${stance==='Crouched'?'selected':''}>Crouched</option></select></label><label class="control"><input type="checkbox" id="aimCheck" ${aiming?'checked':''}> Aiming</label><label class="control">Shots <input id="shotSlider" type="range" min="1" max="${shotMax}" step="1" value="${shotCount}" title="Limited to the smallest magazine among the builds shown and the 100-shot graph envelope"><span id="shotVal">${shotCount}/${shotMax}</span></label></div>
         <div class="deviation-readout" id="deviationReadout" aria-live="polite">${renderDeviationReadout(w)}</div>
         <p class="spray-note">Stationary-fire estimate only; movement and jumping are excluded. Burst spread builds while firing. Spray is simulated, not an in-game recording.</p>
@@ -522,14 +546,15 @@ function renderDetail(){
     </div>
     <section class="panel bullet-drop-panel"><div class="panel-head"><h2>Bullet drop estimate</h2><span class="tiny muted">Configured velocity & gravity</span></div><div class="drop-body">
       <div class="drop-chart-wrap"><canvas id="dropCanvas" width="960" height="340" aria-label="Estimated bullet drop versus distance"></canvas></div>
-      <div class="drop-legend">${compareMode?'<span><i class="drop-line baseline"></i>Comparison baseline</span><span><i class="drop-line selected"></i>Selected setup</span>':'<span><i class="drop-line selected"></i>Selected weapon / setup</span>'}<span class="drop-range-key"><i class="drop-range-dot"></i>Range starts (left to right): short · medium · long</span></div>
+      <div class="drop-legend">${dropComparisonLegendHtml(w)}<span class="drop-range-key"><i class="drop-range-dot"></i>Range starts (left to right): short · medium · long</span></div>
       <div class="drop-summary" id="dropSummary"></div>
       <p class="drop-note" id="dropNote">Estimated drop from configured velocity and gravity; drag is not modelled. Actual in-game ballistics may differ.</p>
     </div></section>
     <details class="advanced"><summary>Advanced source parameters</summary><div class="raw-grid">${rawAdvanced(s)}</div></details>
   `;
-  $('compareToggle')?.addEventListener('click',()=>{compareMode=!compareMode;if(compareMode && !compareId) compareId=SELF_COMPARE;renderDetail();});
-  $('compareWeaponSelect')?.addEventListener('change',e=>{compareId=e.target.value;renderDetail();});
+  $('compareToggle')?.addEventListener('click',()=>{compareMode=!compareMode;if(compareMode)ensureCompareSlots(w);renderDetail();});
+  document.querySelectorAll('[data-compare-slot]').forEach(sel=>sel.addEventListener('change',()=>{const i=Number(sel.dataset.compareSlot);compareSlots[i]=sel.value;renderDetail();}));
+  document.querySelectorAll('[data-remove-compare-slot]').forEach(btn=>btn.addEventListener('click',()=>{const i=Number(btn.dataset.removeCompareSlot);compareSlots[i]='';renderDetail();}));
   $('resetGear')?.addEventListener('click',()=>{currentBuild={ammo:'',barrel:'',stock:'',optic:''};renderDetail();});
   $('resetBuildTop')?.addEventListener('click',()=>{currentBuild={ammo:'',barrel:'',stock:'',optic:''};renderDetail();});
   $('saveBuild')?.addEventListener('click',()=>{
@@ -546,15 +571,7 @@ function renderDetail(){
     currentBuild={ammo:'',barrel:'',stock:'',optic:'',...preset.slots};renderDetail();
   }));
   document.querySelectorAll('[data-delete-preset]').forEach(btn=>btn.addEventListener('click',()=>{
-    const id=btn.dataset.deletePreset;savedBuilds=savedBuilds.filter(x=>x.id!==id);compareBuildIds=compareBuildIds.filter(x=>x!==id);persistSavedBuilds();renderDetail();
-  }));
-  document.querySelectorAll('[data-compare-preset]').forEach(box=>box.addEventListener('change',()=>{
-    const id=box.dataset.comparePreset;
-    if(box.checked){
-      if(!compareBuildIds.includes(id) && compareBuildIds.length>=4){box.checked=false;alert('Compare up to four saved builds at once.');return;}
-      if(!compareBuildIds.includes(id))compareBuildIds.push(id);compareMode=true;
-    }else compareBuildIds=compareBuildIds.filter(x=>x!==id);
-    renderDetail();
+    const id=btn.dataset.deletePreset;savedBuilds=savedBuilds.filter(x=>x.id!==id);compareSlots=compareSlots.map(token=>token===compareTokenForBuild(id)?'':token);persistSavedBuilds();renderDetail();
   }));
   document.querySelectorAll('[data-slot]').forEach(sel=>sel.addEventListener('change',()=>{currentBuild[sel.dataset.slot]=sel.value;renderDetail();}));
   $('stanceSelect').addEventListener('change',e=>{stance=e.target.value;drawSpray();});
@@ -595,22 +612,18 @@ function deviationCard(title,stats){
 }
 function renderDeviationReadout(w){
   if(!w)return '';
-  const selected=applyBuild(w),current=calculateDeviation(selected,shotCount);
-  let cards=deviationCard('Current setup',selected),delta='';
-  const presets=compareMode?comparisonPresetEntries():[];
-  if(presets.length){
-    const deltas=presets.map(x=>{
+  const entries=compareMode?comparisonEntries(w):[];
+  if(entries.length){
+    const baseline=calculateDeviation(entries[0].stats,shotCount);
+    const cards=entries.map(x=>deviationCard(x.title,x.stats)).join('');
+    const delta=entries.slice(1).map(x=>{
       const d=calculateDeviation(x.stats,shotCount);
-      cards+=deviationCard(presetTitle(x.preset),x.stats);
-      return `<div class="dev-delta-line"><span class="dev-delta-label">Current vs ${esc(presetTitle(x.preset))}</span>First shot ${deviationDelta(current.first,d.first)} <span class="dev-delta-label" style="margin-left:10px">Shot ${shotCount}</span> ${deviationDelta(current.burst,d.burst)}</div>`;
+      return `<div class="dev-delta-line"><span class="dev-delta-label">${esc(entries[0].title)} vs ${esc(x.title)}</span>First shot ${deviationDelta(baseline.first,d.first)} <span class="dev-delta-label" style="margin-left:10px">Shot ${shotCount}</span> ${deviationDelta(baseline.burst,d.burst)}</div>`;
     }).join('');
-    delta=deltas;
-  }else if(compareMode){
-    const target=compareTargetFor(w),base=target.stats,baseline=calculateDeviation(base,shotCount);
-    cards+=deviationCard(target.self?'Default / no attachments':'Comparison weapon',base);
-    delta=`<div class="dev-delta-line"><span class="dev-delta-label">Selected vs reference</span>First shot ${deviationDelta(current.first,baseline.first)} <span class="dev-delta-label" style="margin-left:10px">Shot ${shotCount}</span> ${deviationDelta(current.burst,baseline.burst)}</div>`;
+    return `<div class="dev-readout-head"><strong>Calculated total deviation</strong><span>${aiming?'ADS minDevModZoom scales base spread only':'Hip-fire: minDevModZoom inactive'} · lower is tighter</span></div><div class="dev-readout-grid">${cards}</div>${delta}`;
   }
-  return `<div class="dev-readout-head"><strong>Calculated total deviation</strong><span>${aiming?'ADS minDevModZoom scales base spread only':'Hip-fire: minDevModZoom inactive'} · lower is tighter</span></div><div class="dev-readout-grid">${cards}</div>${delta}`;
+  const selected=applyBuild(w),cards=deviationCard('Current setup',selected);
+  return `<div class="dev-readout-head"><strong>Calculated total deviation</strong><span>${aiming?'ADS minDevModZoom scales base spread only':'Hip-fire: minDevModZoom inactive'} · lower is tighter</span></div><div class="dev-readout-grid">${cards}</div>`;
 }
 function updateDeviationReadout(){const el=$('deviationReadout');if(el)el.innerHTML=renderDeviationReadout(weapon());}
 // Fixed LMG-based spray scale. Derived from all 23 LMG templates and every
@@ -679,15 +692,11 @@ function drawSpray(){
   const selected=weapon();if(!selected)return;
   const ctx=canvas.getContext('2d'),w=canvas.width,h=canvas.height;
   const seed=CATALOG_SPRAY_RANGE.seed;
-  const presets=compareMode?comparisonPresetEntries():[];
-  const patterns=[{pattern:buildSprayPattern(applyBuild(selected),seed),style:{line:'#e2b45c',dot:'rgba(226,180,92,.72)',alpha:1,width:2,label:'#e4c47f'}}];
-  if(presets.length){
-    const palette=['#82909a','#8eb9d8','#a6c58e','#c29bc5'];
-    presets.slice(0,4).forEach((x,i)=>patterns.push({pattern:buildSprayPattern(x.stats,seed),style:{line:palette[i],dot:palette[i]+'99',alpha:.86,dash:i%2?[3,4]:[7,5],width:1.7,label:palette[i]}}));
-  }else if(compareMode){
-    const target=compareTargetFor(selected);
-    patterns.push({pattern:buildSprayPattern(target.stats,seed),style:{line:'#82909a',dot:'rgba(156,171,182,.42)',alpha:.82,dash:[6,5],width:1.6,label:'#9aa7b0'}});
-  }
+  const selectedEntries=compareMode?comparisonEntries(selected):[{title:`${displayWeaponName(selected)} — Current setup`,stats:applyBuild(selected)}];
+  const patterns=selectedEntries.map((entry,i)=>{
+    const color=COMPARE_PALETTE[i%COMPARE_PALETTE.length];
+    return {pattern:buildSprayPattern(entry.stats,seed),style:{line:color,dot:color+'99',alpha:i===0?1:.86,dash:i===0?null:(i%2?[3,4]:[7,5]),width:i===0?2:1.7,label:color}};
+  });
 
   // Fixed catalog-wide envelope with 4x horizontal and 10x vertical zoom.
   // The global LMG-derived range remains the reference; these display windows
@@ -707,7 +716,7 @@ function drawSpray(){
   ctx.strokeStyle='rgba(211,174,103,.13)';ctx.setLineDash([4,7]);ctx.beginPath();ctx.moveTo(w/2,0);ctx.lineTo(w/2,h);ctx.moveTo(0,origin.y);ctx.lineTo(w,origin.y);ctx.stroke();ctx.setLineDash([]);
   ctx.strokeStyle='#e2e8eb';ctx.lineWidth=1.6;ctx.beginPath();ctx.arc(origin.x,origin.y,8,0,Math.PI*2);ctx.stroke();ctx.beginPath();ctx.moveTo(origin.x-14,origin.y);ctx.lineTo(origin.x+14,origin.y);ctx.moveTo(origin.x,origin.y-14);ctx.lineTo(origin.x,origin.y+14);ctx.stroke();
   patterns.forEach(x=>drawSprayPattern(ctx,x.pattern,origin,{...x.style,scaleX,scaleY}));
-  const label=presets.length?`Current setup + ${presets.length} saved build${presets.length===1?'':'s'}`:compareMode?'Selected setup vs comparison baseline':`${stance}${aiming?' · aimed':''}`;
+  const label=compareMode?`${selectedEntries.length} comparison entries`:`${stance}${aiming?' · aimed':''}`;
   const rangeX=maxAbsX,rangeUp=maxUp,rangeDown=maxDown;
   ctx.fillStyle='#8798a4';ctx.font='11px ui-sans-serif';
   ctx.fillText(`${label}${stance==='Crouched'?' · crouched':''}${aiming?' · aimed':''}`,14,20);
@@ -718,14 +727,8 @@ function drawBulletDrop(){
   if(!canvas||!summary)return;
   const selected=weapon();if(!selected)return;
   const current=applyBuild(selected),currentProfile=bulletDropProfile(current);
-  const presetEntries=compareMode?comparisonPresetEntries():[];
-  const entries=[{label:'Current setup',stats:current,profile:currentProfile,color:'#e2b45c',dash:null,width:2.6}];
-  if(presetEntries.length){
-    const palette=['#82909a','#8eb9d8','#a6c58e','#c29bc5'];
-    presetEntries.slice(0,4).forEach((x,i)=>entries.push({label:presetTitle(x.preset),stats:x.stats,profile:bulletDropProfile(x.stats),color:palette[i],dash:i%2?[3,4]:[7,5],width:1.8}));
-  }else if(compareMode){
-    const t=compareTargetFor(selected);entries.push({label:'Comparison baseline',stats:t.stats,profile:bulletDropProfile(t.stats),color:'#82909a',dash:[7,5],width:2});
-  }
+  const selectionEntries=compareMode?comparisonEntries(selected):[{title:`${displayWeaponName(selected)} — Current setup`,stats:current}];
+  const entries=selectionEntries.map((x,i)=>({label:x.title,stats:x.stats,profile:bulletDropProfile(x.stats),color:COMPARE_PALETTE[i%COMPARE_PALETTE.length],dash:i===0?null:(i%2?[3,4]:[7,5]),width:i===0?2.6:1.8}));
   const valid=entries.filter(x=>x.profile);
   const rect=canvas.getBoundingClientRect();
   const w=Math.max(320,Math.round(rect.width||960)),h=w*(340/960);
