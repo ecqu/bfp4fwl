@@ -140,7 +140,7 @@
   <div class="sidebar-foot"><div class="side-stamp">OFFLINE DATABASE</div><div>Weapon categories, configuration stats and attachment modifiers from the supplied game files.</div><div style="margin-top:6px">No network requests. Named weapon builds are saved locally in this browser.</div></div>
 </aside>
 <main class="main">
-  <header class="topbar"><div class="crumb">DATABASE <span style="color:#53616c">/</span> <strong id="crumbRole">ASSAULT RIFLES</strong></div><div class="top-actions"><div class="search-wrap"><span class="search-icon">⌕</span><input id="searchInput" type="search" placeholder="Search weapons & vehicles…" autocomplete="off"></div><span class="local-tag">● LOCAL / OFFLINE</span><span class="version-tag" title="Weapon Lab version">v0.8</span></div></header>
+  <header class="topbar"><div class="crumb">DATABASE <span style="color:#53616c">/</span> <strong id="crumbRole">ASSAULT RIFLES</strong></div><div class="top-actions"><div class="search-wrap"><span class="search-icon">⌕</span><input id="searchInput" type="search" placeholder="Search weapons & vehicles…" autocomplete="off"></div><span class="local-tag">● LOCAL / OFFLINE</span><span class="version-tag" title="Weapon Lab version">v0.10</span></div></header>
   <section class="workspace">
     <aside class="weapon-list-pane"><div class="list-head"><h2 id="listTitle">Assault Rifles</h2><span class="weapon-count" id="listCount">0</span></div><div class="weapon-cards" id="weaponCards"></div></aside>
     <section class="detail-pane" id="detailPane"><div class="empty-state"><div><div class="empty-symbol">⌖</div><div style="font-weight:700;color:#c5cfd6;font-size:16px">Select a weapon</div><p class="tiny">Choose a class on the left, then select a weapon to inspect its stats and configure gear.</p></div></div></section>
@@ -184,7 +184,7 @@ let savedBuilds=readSavedBuilds();
 function persistSavedBuilds(){try{localStorage.setItem(BUILD_STORAGE_KEY,JSON.stringify(savedBuilds));return true;}catch{return false;}}
 function presetWeapon(p){return DB.weapons.find(x=>x.id===p.weaponId)||null;}
 function presetStats(p){const w=presetWeapon(p);return w?{weapon:w,stats:applyBuild(w,p.slots)}:null;}
-function gearSummaryFor(w,slots){if(!w||!w.family)return 'No attachments';const fam=DB.gear[w.family]||{};return ['ammo','barrel','stock','optic'].map(slot=>{const item=(fam[slot]||[]).find(x=>x.id===slots?.[slot]);return item?item.name:null;}).filter(Boolean).join(' · ')||'No attachments';}
+function gearSummaryFor(w,slots){if(!w||!w.family)return 'No attachments';const fam=DB.gear[w.family]||{};return ['barrel','ammo','stock','optic'].map(slot=>{const item=(fam[slot]||[]).find(x=>x.id===slots?.[slot]);return item?item.name:null;}).filter(Boolean).join(' · ')||'No attachments';}
 function presetGearSummary(p){return gearSummaryFor(presetWeapon(p),p?.slots);}
 function presetTitle(p){const w=presetWeapon(p);return `${w?displayWeaponName(w):'Unknown weapon'} — ${p.name}`;}
 function compareTokenForWeapon(id){return `weapon::${id}`;}
@@ -407,7 +407,7 @@ function applyBuild(w, build=currentBuild){
 function selectedGear(){
   const w=weapon();if(!w||!w.family)return [];
   const fam=DB.gear[w.family];
-  return ['ammo','barrel','stock','optic'].map(slot=>({slot,item:fam[slot].find(x=>x.id===currentBuild[slot])})).filter(x=>x.item);
+  return ['barrel','ammo','stock','optic'].map(slot=>({slot,item:fam[slot].find(x=>x.id===currentBuild[slot])})).filter(x=>x.item);
 }
 function changed(base, now){if(base==null||now==null||Math.abs(Number(base)-Number(now))<.0001)return '';let d=Number(now)-Number(base);return `${d>0?'+':''}${fmt(d,2)}`;}
 function metric(label,value,sub,delta=''){
@@ -428,12 +428,18 @@ function damageBodyHead(min,max){
   return `${scaledDamagePair(min,max,HIT_DAMAGE_MULTIPLIERS.body)} (${scaledDamagePair(min,max,HIT_DAMAGE_MULTIPLIERS.head)})`;
 }
 function statBlock(k,v){return `<div class="source-stat"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div></div>`;}
+function recoilBounds(values,scale=1){
+  if(!Array.isArray(values)||values.length<2)return '—';
+  const a=Number(values[0])*Number(scale),b=Number(values[1])*Number(scale);
+  if(!Number.isFinite(a)||!Number.isFinite(b))return '—';
+  return `${fmt(Math.min(a,b),3)} to ${fmt(Math.max(a,b),3)}`;
+}
 function renderGearPanel(w){
   const fam=w.family?DB.gear[w.family]:null;
   if(!fam){return `<div class="gear-empty">No generic attachment family is defined for this weapon type in the supplied archive.</div>`;}
   const labels={ammo:'Ammunition',barrel:'Barrel',stock:'Stock',optic:'Optic / sight'};
   const intro=`Generic ${w.family} gear modifiers from the supplied configuration files. Select an option to preview its stat changes.`;
-  const slots=['ammo','barrel','stock','optic'];
+  const slots=['barrel','ammo','stock','optic'];
   let content=slots.map(slot=>{
     const items=fam[slot]||[];
     return `<div class="slot"><div class="slot-top"><label class="slot-label" for="gear-${slot}">${labels[slot]}</label><span class="slot-count">${items.length?items.length+' options':'No options'}</span></div><select id="gear-${slot}" data-slot="${slot}" ${items.length?'':'disabled'}><option value="">Stock / none</option>${items.map(it=>`<option value="${esc(it.id)}" ${currentBuild[slot]===it.id?'selected':''}>${esc(it.name)} · ${esc(it.id)}</option>`).join('')}</select><div class="slot-desc">${items.length?(currentBuild[slot]?esc(items.find(x=>x.id===currentBuild[slot])?.name||'Selected')+' selected — stats preview updated.':'Select one option to apply its source-defined modifiers.'):'Not present for this weapon family.'}</div></div>`;
@@ -526,16 +532,34 @@ function compareMetricRows(a,b){
     rows.push({label,left:a[key]==null?'—':format(a[key]),right:b[key]==null?'—':format(b[key]),delta,
       leftRank:a[key]==null?null:Number(a[key]),rightRank:b[key]==null?null:Number(b[key]),lowerIsBetter});
   };
+  // For recoil bounds, rank the worst absolute endpoint: it represents the
+  // largest possible kick. This avoids signed horizontal endpoints cancelling.
   const rankMagnitude=v=>{
     if(v==null)return null;
     const arr=Array.isArray(v)?v:[v];
-    const nums=arr.map(Number).filter(Number.isFinite);
-    return nums.length?nums.reduce((sum,n)=>sum+Math.abs(n),0)/nums.length:null;
+    const nums=arr.map(Number).filter(Number.isFinite).map(Math.abs);
+    return nums.length?Math.max(...nums):null;
   };
-  const pair=(label,ak,bk,digits=2,format=v=>rangeValue(v))=>{
-    const aa=Array.isArray(a[ak])?[...a[ak]].sort((x,y)=>Number(x)-Number(y)):a[ak];
-    const bb=Array.isArray(b[bk])?[...b[bk]].sort((x,y)=>Number(x)-Number(y)):b[bk];
-    rows.push({label,left:format(aa),right:format(bb),delta:pairDelta(aa,bb,digits),
+  const recoilMagnitudeBounds=values=>Array.isArray(values)&&values.length>=2
+    ?values.slice(0,2).map(Number).filter(Number.isFinite).map(Math.abs).sort((x,y)=>x-y):null;
+  const recoilMagnitudeDelta=(leftValues,rightValues,digits=3)=>{
+    const aa=recoilMagnitudeBounds(leftValues),bb=recoilMagnitudeBounds(rightValues);
+    if(!aa||!bb||aa.length<2||bb.length<2)return {text:'—',sign:0};
+    // Compare absolute bounds, not signed endpoints. For symmetric horizontal
+    // recoil (-0.30..+0.30 vs -0.35..+0.35), both changes are -0.050.
+    const roundDisplay=n=>Number(Number(n).toFixed(digits));
+    const d0=scalarDelta(roundDisplay(aa[0]),roundDisplay(bb[0]),digits);
+    const d1=scalarDelta(roundDisplay(aa[1]),roundDisplay(bb[1]),digits);
+    const text=d0.text===d1.text?d0.text:`${d0.text} / ${d1.text}`;
+    const leftWorst=roundDisplay(rankMagnitude(aa)),rightWorst=roundDisplay(rankMagnitude(bb));
+    // Positive means the first (left) build is better; less recoil is better.
+    const sign=Math.abs(leftWorst-rightWorst)<0.0000001?0:leftWorst<rightWorst?1:-1;
+    return {text,sign};
+  };
+  const recoilPair=(label,ak,bk,digits=3,format=v=>rangeValue(v))=>{
+    const aa=Array.isArray(a[ak])?[...a[ak]].slice(0,2).sort((x,y)=>Number(x)-Number(y)):a[ak];
+    const bb=Array.isArray(b[bk])?[...b[bk]].slice(0,2).sort((x,y)=>Number(x)-Number(y)):b[bk];
+    rows.push({label,left:format(aa),right:format(bb),delta:recoilMagnitudeDelta(aa,bb,digits),
       leftRank:rankMagnitude(aa),rightRank:rankMagnitude(bb),lowerIsBetter:true});
   };
   scalar('Fire rate','rpm',0,v=>`${fmt(v,0)} rpm`);
@@ -579,9 +603,23 @@ function compareMetricRows(a,b){
   scalar('Projectile lifetime','projectileLifetime',3,v=>`${fmt(v,3)} s`);
   scalar('Projectile gravity modifier','gravityModifier',2,v=>fmt(v,2),true);
   const da=bulletDropCmAtDistance(a,100),db=bulletDropCmAtDistance(b,100);
-  rows.push({label:'Estimated bullet drop at 100 m',left:da==null?'—':`${fmt(da,1)} cm`,right:db==null?'—':`${fmt(db,1)} cm`,delta:scalarDelta(da,db,1),leftRank:da,rightRank:db,lowerIsBetter:true});
-  pair('Vertical recoil bounds','recoilUp','recoilUp',3);
-  pair('Horizontal recoil bounds','recoilLR','recoilLR',3);
+  // Use the same one-decimal precision as the displayed values for both the
+  // difference and its colour, so two visually equal drops stay neutral.
+  const dropDelta=scalarDelta(da==null?null:Number(Number(da).toFixed(1)),db==null?null:Number(Number(db).toFixed(1)),1);
+  // Lower drop is better: a reduction is a green (positive semantic) result.
+  if(dropDelta.sign!==0)dropDelta.sign=-dropDelta.sign;
+  rows.push({label:'Estimated bullet drop at 100 m',left:da==null?'—':`${fmt(da,1)} cm`,right:db==null?'—':`${fmt(db,1)} cm`,delta:dropDelta,leftRank:da,rightRank:db,lowerIsBetter:true});
+  recoilPair('Hip-fire vertical recoil bounds','recoilUp','recoilUp',3);
+  recoilPair('Hip-fire horizontal recoil bounds','recoilLR','recoilLR',3);
+  scalar('ADS recoil multiplier','zoomModifier',3,v=>`×${fmt(v,3)}`,true);
+  const recoilScaled=(v,key)=>Array.isArray(v[key])?v[key].slice(0,2).map(n=>Number(n)*Number(v.zoomModifier??1)):null;
+  const derivedRecoilPair=(label,leftValues,rightValues)=>{
+    const aa=Array.isArray(leftValues)?leftValues.slice(0,2).sort((x,y)=>Number(x)-Number(y)):null;
+    const bb=Array.isArray(rightValues)?rightValues.slice(0,2).sort((x,y)=>Number(x)-Number(y)):null;
+    rows.push({label,left:aa?rangeValue(aa):'—',right:bb?rangeValue(bb):'—',delta:recoilMagnitudeDelta(aa,bb,3),leftRank:rankMagnitude(aa),rightRank:rankMagnitude(bb),lowerIsBetter:true});
+  };
+  derivedRecoilPair('Effective ADS vertical recoil bounds',recoilScaled(a,'recoilUp'),recoilScaled(b,'recoilUp'));
+  derivedRecoilPair('Effective ADS horizontal recoil bounds',recoilScaled(a,'recoilLR'),recoilScaled(b,'recoilLR'));
   scalar('Minimum deviation','minDev',3,v=>fmt(v,3),true);
   scalar('Minimum zoom deviation modifier','minDevModZoom',3,v=>fmt(v,3),true);
   scalar('Recoil movement','recoilMovement',3,v=>fmt(v,3),true);
@@ -686,14 +724,21 @@ function renderDetail(){
           <tr><td>Long</td><td>${damageBodyHead(s.longMin,s.longMax)}</td><td>${s.longDistance==null?'—':fmt(s.longDistance,0)+' m+'}</td></tr>
         </tbody></table>
         <p class="stat-foot">Damage is body (head); headshots use ×${fmt(HIT_DAMAGE_MULTIPLIERS.head,1)}.</p>
+        <div class="section-kicker" style="margin-top:16px">RECOIL</div>
+        <div class="source-stats">
+          ${statBlock('Hip-fire vertical recoil',recoilBounds(s.recoilUp))}
+          ${statBlock('Hip-fire horizontal recoil',recoilBounds(s.recoilLR))}
+          ${statBlock('ADS recoil multiplier',s.zoomModifier==null?'—':'×'+fmt(s.zoomModifier,3))}
+          ${statBlock('ADS vertical recoil',recoilBounds(s.recoilUp,s.zoomModifier??1))}
+          ${statBlock('ADS horizontal recoil',recoilBounds(s.recoilLR,s.zoomModifier??1))}
+        </div>
+        <div class="stat-foot">Aiming scales recoil force by the ADS multiplier.</div>
         <div class="section-kicker" style="margin-top:16px">HANDLING & BALLISTICS</div>
         <div class="source-stats">
           ${statBlock('Projectile velocity',s.velocity==null?'—':fmt(s.velocity,0))}
           ${statBlock('Gravity modifier',s.gravityModifier==null?'—':fmt(s.gravityModifier,2))}
           ${statBlock('Estimated drop @100 m',bulletDropCmAtDistance(s,100)==null?'—':fmt(bulletDropCmAtDistance(s,100),1)+' cm')}
           ${statBlock('Burst size',s.burstSize==null?'—':fmt(s.burstSize,0))}
-          ${statBlock('Vertical recoil bounds',s.recoilUp?fmt(Math.min(...s.recoilUp.slice(0,2)),3)+' to '+fmt(Math.max(...s.recoilUp.slice(0,2)),3):'—')}
-          ${statBlock('Horizontal recoil bounds',s.recoilLR?fmt(Math.min(...s.recoilLR.slice(0,2)),3)+' to '+fmt(Math.max(...s.recoilLR.slice(0,2)),3):'—')}
         </div>
         <div class="stat-foot">Config values. ADS time uses the iron-sight default or selected optic.</div>
       </div></section>
@@ -702,7 +747,7 @@ function renderDetail(){
         <div class="chart-legend">${comparisonLegendHtml(w)}</div>
         <div class="spray-controls"><label class="control">Stance <select id="stanceSelect"><option ${stance==='Standing'?'selected':''}>Standing</option><option ${stance==='Crouched'?'selected':''}>Crouched</option></select></label><label class="control"><input type="checkbox" id="aimCheck" ${aiming?'checked':''}> Aiming</label><label class="control">Shots <input id="shotSlider" type="range" min="1" max="${shotMax}" step="1" value="${shotCount}" title="Limited to the smallest magazine among the builds shown and the 100-shot graph envelope"><span id="shotVal">${shotCount}/${shotMax}</span></label></div>
         <div class="deviation-readout" id="deviationReadout" aria-live="polite">${renderDeviationReadout(w)}</div>
-        <p class="spray-note">Stationary-fire estimate only; movement and jumping are excluded. Burst spread builds while firing. Spray is simulated, not an in-game recording.</p>
+        <p class="spray-note">Stationary-fire estimate. ADS recoil uses the weapon multiplier; movement and jumping are excluded. Simulated, not an in-game recording.</p>
       </div></section>
       <section class="panel attachments-panel"><div class="panel-head"><h2>Gear configuration</h2><span class="tiny muted">${w.family?'Family '+w.family:'No family'}</span></div><div class="panel-body">${renderGearPanel(w)}</div></section>
     </div>
@@ -809,6 +854,9 @@ function buildSprayPattern(s,seed){
   const rand=seeded(seed),up=s.recoilUp||[0,0],lr=s.recoilLR||[0,0];
   const u0=Number(up[0]||0),u1=Number(up[1]||0),l0=Number(lr[0]||0),l1=Number(lr[1]||0);
   const vertical=(Math.abs(u0)+Math.abs(u1))/2,fire=s.setFireDev||[0,0,0];
+  // In ADS, the game applies recoil.zoomModifier to the vertical and lateral recoil-force ranges.
+  // This is distinct from deviation's devModZoom/minDevModZoom accuracy multipliers.
+  const recoilScale=aiming?Math.max(0,Number(s.zoomModifier??1)):1;
   const stanceScale=stance==='Crouched'?Number(s.devModCrouch??1):Number(s.devModStand??1);
   const minZoomScale=aiming?Number(s.minDevModZoom??1):1;
   const zoomScale=aiming?Number(s.devModZoom??1):1;
@@ -820,8 +868,9 @@ function buildSprayPattern(s,seed){
     const hRand=l0+(l1-l0)*rand();
     const vRand=Math.min(Math.abs(u0),Math.abs(u1))+(Math.max(Math.abs(u0),Math.abs(u1))-Math.min(Math.abs(u0),Math.abs(u1)))*rand();
     const graph=Number(s.recoilMovement||0.4)*Math.pow(t,Math.max(.25,1/Number(s.recoilExponent||6)));
-    x+=hRand*22 + (rand()-.5)*Math.max(1,Math.abs(l1-l0))*4;
-    y-=((vRand*.95)+(vertical*.35)+(graph*.18))*22;
+    x+=(hRand*22 + (rand()-.5)*Math.max(1,Math.abs(l1-l0))*4)*recoilScale;
+    // The recoil graph movement term remains separate; zoomModifier scales the configured force vectors.
+    y-=(((vRand*.95)+(vertical*.35))*recoilScale+(graph*.18))*22;
     // While the trigger is held, the shot accumulator rises by setFireDev[1] per shot, capped by setFireDev[0].
     const fireBuildUp=Math.min(fireCap,i*firePerShot);
     const totalDeviation=(baseMinDev+fireBuildUp)*stanceScale*zoomScale;
